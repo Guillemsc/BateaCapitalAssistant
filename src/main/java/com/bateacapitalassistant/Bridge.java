@@ -22,6 +22,7 @@ public final class Bridge {
     private static final int MAX_INPUT_LENGTH = 8_000;
     private static final int POLL_TIMEOUT_SECONDS = 25;
     private static final Duration POLL_RETRY_DELAY = Duration.ofSeconds(10);
+    private static final Duration TYPING_REFRESH = Duration.ofSeconds(4);
     private static final Pattern WHITESPACE = Pattern.compile("\\s+", Pattern.UNICODE_CHARACTER_CLASS);
     private static final Path STATE = Path.of("/state/bridge.json");
     static final Set<String> REFRESHABLE = Commands.SUPPORTED.stream()
@@ -164,6 +165,7 @@ public final class Bridge {
         else if (input.startsWith("/") || !OpenCode.enabled()) send(id, "Send /help for available commands.");
         else if (pendingOpenCode.add(id)) {
             Thread.startVirtualThread(() -> {
+                Thread typing = Thread.startVirtualThread(() -> showTyping(id));
                 try {
                     String reply;
                     try {
@@ -172,6 +174,9 @@ public final class Bridge {
                         System.err.println("OpenCode request failed: " +
                                 (e instanceof IOException ? e.getMessage() : e.getClass().getSimpleName()));
                         reply = OpenCode.failureMessage(e);
+                    } finally {
+                        typing.interrupt();
+                        typing.join();
                     }
                     send(id, reply);
                 } catch (InterruptedException e) {
@@ -183,6 +188,21 @@ public final class Bridge {
                 }
             });
         } else send(id, "OpenCode is still working on your previous message.");
+    }
+
+    private void showTyping(long chat) {
+        try {
+            while (!Thread.currentThread().isInterrupted()) {
+                try {
+                    telegram("sendChatAction", Map.of("chat_id", chat, "action", "typing"));
+                } catch (IOException | RuntimeException e) {
+                    System.err.println("Could not show Telegram typing indicator");
+                }
+                Thread.sleep(TYPING_REFRESH);
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
     }
 
     private void handleCallback(JsonNode callback) throws IOException, InterruptedException {
