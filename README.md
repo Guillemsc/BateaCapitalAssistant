@@ -47,6 +47,8 @@ Disk reports include a script or JAR filename for recognized runtimes when avail
 
 OpenCode replies in English and discovers lights with `/home light.` and radiator timers with `/home heat_now`. It can turn lights on or off and start or cancel `timer.*_heat_now` entities using their configured duration or a requested duration up to one hour. Home Assistant automations manage heating. For other supported entities, use the optional `BATEA_HOME_CONTROL_ENTITIES` list.
 
+OpenCode uses Exa for web searches, selected explicitly so a headless Telegram session does not have to choose a search provider interactively. Search requires outbound access to Exa and can still fail if the provider is unavailable or rate-limited.
+
 `/backups` reads the existing NAS collector's sanitized snapshot from `/secrets/backup-status.json`. The backup watchdog checks it every five minutes, sends one notification when a job fails or its result cannot be interpreted, and sends an update when the issue clears. Snapshots more than two hours old are reported as stale. Notification state is persisted in `/state/backup-alerts.json`; failed deliveries are retried. As with disk alerts, a crash after sending but before saving can duplicate a notification. Backup monitoring starts when a snapshot is first available.
 
 The host's existing Hyper Backup collector requires root access. In DSM Task Scheduler, run the following as root every five minutes to refresh the snapshot in the credentials directory already mounted by the bot:

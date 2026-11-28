@@ -3,6 +3,9 @@
   "enabled_providers": [
     "openai"
   ],
+  "websearch": {
+    "provider": "exa"
+  },
   "permission": {
     "*": "deny",
     "batea_*": "allow",
