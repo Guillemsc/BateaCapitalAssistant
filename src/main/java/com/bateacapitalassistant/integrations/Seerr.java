@@ -160,8 +160,16 @@ public final class Seerr {
             return JSON.createObjectNode().put("submitted", false).put("reason", reason + " No request submitted.");
         }
         JsonNode response = call("request", Map.of("mediaType", "tv", "mediaId", selected.required("tmdb_id").intValue(), "seasons", requested, "is4k", false));
-        if (response == null || !response.path("id").isIntegralNumber())
-            throw new IOException("Cannot confirm TV request outcome");
+        if (response == null || !response.path("id").isIntegralNumber() || response.path("id").asLong() <= 0) {
+            String message = "Seerr did not return a request ID. The submission is unconfirmed.";
+            try {
+                if (showDetails(selected, title, yearNode).path("mediaInfo").isNull())
+                    message += " A fresh check found no media or request record for this title.";
+            } catch (IOException e) {
+                message += " The follow-up catalog check also failed.";
+            }
+            return JSON.createObjectNode().put("submitted", false).put("reason", message);
+        }
         List<Integer> submitted = seasonNumbers(response);
         if (submitted.isEmpty() || !requested.containsAll(submitted)) throw new IOException("Cannot confirm submitted seasons");
         ObjectNode result = JSON.createObjectNode().put("submitted", true).put("title", actual);
