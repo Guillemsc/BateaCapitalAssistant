@@ -11,6 +11,17 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class IntegrationsTest {
     @Test
+    void seerrMayOmitMediaInfoForAnUnrequestedShow() throws Exception {
+        var details = IntegrationSupport.JSON.readTree("""
+                {"externalIds":{"tvdbId":384541},"seasons":[{"seasonNumber":2}]}
+                """);
+        assertEquals(java.util.List.of(2), Seerr.unrequestedSeasons(Seerr.seasonNumbers(details), details.path("mediaInfo")));
+        assertFalse(Seerr.missingTvdbMapping(details));
+        assertThrows(java.io.IOException.class, () -> Seerr.unrequestedSeasons(java.util.List.of(2),
+                IntegrationSupport.JSON.readTree("[]")));
+    }
+
+    @Test
     void detectsMissingTvdbMappingButAcceptsAnExistingMediaId() throws Exception {
         var details = IntegrationSupport.JSON.readTree("""
                 {"externalIds":{"tvdbId":null},"mediaInfo":null}

@@ -168,7 +168,8 @@ public final class Seerr {
         if (response == null || !response.path("id").isIntegralNumber() || response.path("id").asLong() <= 0) {
             String message = "Seerr did not return a request ID. The submission is unconfirmed.";
             try {
-                if (showDetails(selected, title, yearNode).path("mediaInfo").isNull())
+                JsonNode media = showDetails(selected, title, yearNode).path("mediaInfo");
+                if (media.isNull() || media.isMissingNode())
                     message += " A fresh check found no media or request record for this title.";
             } catch (IOException e) {
                 message += " The follow-up catalog check also failed.";
@@ -202,7 +203,7 @@ public final class Seerr {
                 if (Set.of(1, 2, 5).contains(request.path("status").asInt()) && !request.path("is4k").asBoolean())
                     existing.addAll(seasonNumbers(request));
             }
-        } else if (!media.isNull()) throw new IOException("Invalid media status");
+        } else if (!media.isNull() && !media.isMissingNode()) throw new IOException("Invalid media status");
         return selected.stream().filter(number -> !existing.contains(number)).toList();
     }
 
