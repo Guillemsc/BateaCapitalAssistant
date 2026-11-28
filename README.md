@@ -45,7 +45,7 @@ Disk reports include a script or JAR filename for recognized runtimes when avail
 
 `/space` reports volume capacity and free space on demand. Disk capacity does not generate alerts. `/services` lists the live Docker container states, including stopped and unhealthy containers. `/queue` fetches show, film, and music queues concurrently and reports partial results if a service is unavailable. OpenCode can use these commands for natural-language questions after the updated image is deployed.
 
-Use `/seerr search "Title"` to find a film or TV show. To request a particular TV season, use `/seerr request "Exact Show Title" season 2`; add the show's first-air year before `season` if needed to distinguish matching titles. The bot checks the season and existing requests before submitting it.
+Use `/seerr search "Title"` to find a film or TV show. To request a particular TV season, use `/seerr request "Exact Show Title" season 2`. To request all regular seasons currently listed in Seerr, use `/seerr request "Exact Show Title" all seasons`. Add the show's first-air year after the title if needed to distinguish matching titles. The bot skips seasons that are already requested or available.
 
 OpenCode replies in English and discovers lights with `/home light.` and radiator timers with `/home heat_now`. It can turn lights on or off and start or cancel `timer.*_heat_now` entities using their configured duration or a requested duration up to one hour. Home Assistant automations manage heating. For other supported entities, use the optional `BATEA_HOME_CONTROL_ENTITIES` list.
 

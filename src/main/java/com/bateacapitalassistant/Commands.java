@@ -39,10 +39,12 @@ final class Commands {
             Seerr commands
             /seerr
             /seerr search "Film Name"
+            /seerr seasons "Show Name"
             /seerr request "Film Name" 2016
             /seerr request "Show Name" season 2
+            /seerr request "Show Name" all seasons
 
-            Year is optional. TV requests require a season number. Requests submit only if the title resolves uniquely; ambiguous titles return choices.""";
+            Year is optional. For TV, specify a season number or all seasons. Requests submit only if the title resolves uniquely; ambiguous titles return choices.""";
 
     static String canonical(String command) {
         String name = command.split("@", 2)[0].toLowerCase(Locale.ROOT);
@@ -241,12 +243,16 @@ final class Commands {
     }
 
     private static String seerr(String action, List<String> parts) throws IOException, InterruptedException {
-        if (!Set.of("search", "request").contains(action) || parts.size() < 3) return SEERR_HELP;
+        if (!Set.of("search", "seasons", "request").contains(action) || parts.size() < 3) return SEERR_HELP;
         var words = new ArrayList<>(parts.subList(2, parts.size()));
         boolean request = action.equals("request");
+        boolean seasonLookup = action.equals("seasons");
         Integer year = null;
         Integer season = null;
-        if (request && words.size() >= 3 && words.get(words.size() - 2).equalsIgnoreCase("season")) {
+        boolean allSeasons = request && words.size() >= 3 && words.get(words.size() - 2).equalsIgnoreCase("all")
+                && words.getLast().equalsIgnoreCase("seasons");
+        if (allSeasons) words.subList(words.size() - 2, words.size()).clear();
+        else if (request && words.size() >= 3 && words.get(words.size() - 2).equalsIgnoreCase("season")) {
             String number = words.getLast();
             if (!number.matches("[1-9][0-9]{0,2}")) return SEERR_HELP;
             season = Integer.valueOf(number);
@@ -257,10 +263,10 @@ final class Commands {
             if (type.equals("tv")) return "Specify the season: /seerr request \"Show Name\" season 2";
             if (type.equals("movie")) words.subList(words.size() - 2, words.size()).clear();
         }
-        if (request && words.size() > 1 && words.getLast().matches("\\d{4}|\\(\\d{4}\\)"))
+        if ((request || seasonLookup) && words.size() > 1 && words.getLast().matches("\\d{4}|\\(\\d{4}\\)"))
             year = Integer.valueOf(words.removeLast().replace("(", "").replace(")", ""));
         String title = String.join(" ", words).strip();
-        if (request && year == null) {
+        if ((request || seasonLookup) && year == null) {
             var match = Pattern.compile("(.+?)\\s+\\((\\d{4})\\)").matcher(title);
             if (match.matches()) {
                 title = match.group(1).strip();
@@ -270,23 +276,39 @@ final class Commands {
         if (title.isEmpty() || Bridge.length(title) > 200)
             return "Use a title between 1 and 200 characters.\n\n" + SEERR_HELP;
         var lines = new ArrayList<String>();
+        JsonNode yearNode = year == null ? null : Bridge.JSON.valueToTree(year);
+        if (seasonLookup) {
+            var result = Seerr.seasons(title, yearNode);
+            if (result.has("seasons")) {
+                var seasons = result.path("seasons");
+                return result.path("title").asText() + "\nSeerr season numbers: "
+                        + (seasons.isEmpty() ? "none listed" : join(seasons, ", "));
+            }
+            var shows = rows(result.path("choices")).stream().filter(r -> r.path("type").asText().equals("tv")).toList();
+            if (shows.isEmpty()) return "No matching TV shows found in Seerr.";
+            lines.add("Choose an exact TV show title and, if needed, its first-air year:");
+            shows.forEach(row -> lines.add(filmLabel(row)));
+            return String.join("\n", lines);
+        }
         if (!request) {
             var results = Seerr.search(title).path("results");
             if (results.isEmpty()) return "No matching films or shows found.";
             lines.add("Seerr matches");
             for (var row : results) lines.add(filmLabel(row) + " — " + value(row, "type", "unknown"));
             lines.add("\nFilms: /seerr request \"Exact Title\" year\n"
-                    + "TV: /seerr request \"Exact Title\" season 2");
+                    + "Look up TV season numbers: /seerr seasons \"Exact Title\"");
             return String.join("\n", lines);
         }
-        var result = season == null ? Seerr.request(title, year == null ? null : Bridge.JSON.valueToTree(year))
-                : Seerr.requestSeason(title, year == null ? null : Bridge.JSON.valueToTree(year), season);
+        JsonNode result;
+        if (allSeasons) result = Seerr.requestAllSeasons(title, yearNode);
+        else if (season != null) result = Seerr.requestSeason(title, yearNode, season);
+        else result = Seerr.request(title, yearNode);
         if (result.path("needs_clarification").asBoolean()) {
             var choices = rows(result.path("choices"));
-            if (season != null) {
+            if (season != null || allSeasons) {
                 lines.add("No request submitted. Choose an exact TV show title and, if needed, its first-air year:");
                 choices.stream().filter(r -> r.path("type").asText().equals("tv")).forEach(row -> lines.add(filmLabel(row)));
-                lines.add("/seerr request \"Exact Show Title\" year season " + season);
+                lines.add("/seerr request \"Exact Show Title\" year " + (allSeasons ? "all seasons" : "season " + season));
                 return String.join("\n", lines);
             }
             var films = choices.stream().filter(r -> r.path("type").asText().equals("movie")).toList();
@@ -304,7 +326,8 @@ final class Commands {
         if (result.path("submitted").asBoolean()) {
             String status = Map.of(1, "pending approval", 2, "approved", 3, "declined", 4, "failed", 5, "completed")
                     .getOrDefault(result.path("request_status").asInt(), "accepted");
-            return "Seerr request: " + value(result, "title", title) + (season == null ? "" : " season " + season) + "\nStatus: " + status
+            String submittedSeasons = result.has("seasons") ? "\nSeasons requested: " + join(result.path("seasons"), ", ") : "";
+            return "Seerr request: " + value(result, "title", title) + submittedSeasons + "\nStatus: " + status
                     + "\nRequest ID: " + value(result, "request_id", "None") + "\nSubmission does not mean the download is complete.";
         }
         return reason(result, "No new request submitted.");

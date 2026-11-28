@@ -101,7 +101,44 @@ public final class Seerr {
                 .filter(r -> yearNode == null || yearNode.isNull() || year(r, "date").equals(yearNode.asText())).toList();
     }
 
-    public static synchronized ObjectNode requestSeason(String title, JsonNode yearNode, int season) throws IOException, InterruptedException {
+    private static JsonNode showDetails(JsonNode selected, String title, JsonNode yearNode) throws IOException, InterruptedException {
+        JsonNode details = call("tv/" + selected.required("tmdb_id").asText(), null);
+        if (!normalize(value(details, "name", "")).equals(normalize(title)) || (yearNode != null && !yearNode.isNull()
+                && !limit(value(details, "firstAirDate", ""), 4).equals(yearNode.asText())))
+            throw new IOException("Title or year changed; search again");
+        return details;
+    }
+
+    static List<Integer> seasonNumbers(JsonNode details) throws IOException {
+        if (!details.path("seasons").isArray()) throw new IOException("Invalid Seerr season list");
+        return rows(details.path("seasons")).stream().map(s -> s.path("seasonNumber"))
+                .filter(n -> n.isIntegralNumber() && n.canConvertToInt() && n.intValue() > 0)
+                .map(JsonNode::intValue).distinct().sorted().toList();
+    }
+
+    public static ObjectNode seasons(String title, JsonNode yearNode) throws IOException, InterruptedException {
+        ArrayNode choices = (ArrayNode) search(title).path("results");
+        List<JsonNode> matches = matchingShows(choices, title, yearNode);
+        ObjectNode result = JSON.createObjectNode();
+        if (matches.size() != 1) {
+            result.set("choices", choices);
+        } else {
+            JsonNode details = showDetails(matches.getFirst(), title, yearNode);
+            result.put("title", details.path("name").asText());
+            result.set("seasons", JSON.valueToTree(seasonNumbers(details)));
+        }
+        return result;
+    }
+
+    public static ObjectNode requestSeason(String title, JsonNode yearNode, int season) throws IOException, InterruptedException {
+        return requestShow(title, yearNode, season);
+    }
+
+    public static ObjectNode requestAllSeasons(String title, JsonNode yearNode) throws IOException, InterruptedException {
+        return requestShow(title, yearNode, null);
+    }
+
+    private static synchronized ObjectNode requestShow(String title, JsonNode yearNode, Integer season) throws IOException, InterruptedException {
         ArrayNode choices = (ArrayNode) search(title).path("results");
         List<JsonNode> matches = matchingShows(choices, title, yearNode);
         if (matches.size() != 1) {
@@ -110,35 +147,44 @@ public final class Seerr {
             return result;
         }
         JsonNode selected = matches.getFirst();
-        JsonNode details = call("tv/" + selected.required("tmdb_id").asText(), null);
-        String actual = value(details, "name", "");
-        if (!normalize(actual).equals(normalize(title)) || (yearNode != null && !yearNode.isNull()
-                && !limit(value(details, "firstAirDate", ""), 4).equals(yearNode.asText())))
-            throw new IOException("Title or year changed; search again");
-        if (!details.path("seasons").isArray() || rows(details.path("seasons")).stream()
-                .noneMatch(s -> s.path("seasonNumber").isIntegralNumber() && s.path("seasonNumber").asInt() == season))
-            return IntegrationSupport.JSON.createObjectNode().put("submitted", false).put("reason", "That season was not found in Seerr. No request submitted.");
-        JsonNode media = details.path("mediaInfo");
-        if (media.isObject()) {
-            if (!media.path("seasons").isArray() || !media.path("requests").isArray())
-                throw new IOException("Cannot verify existing season requests");
-            for (JsonNode request : media.path("requests")) {
-                if (Set.of(1, 2, 5).contains(request.path("status").asInt()) && !request.path("is4k").asBoolean()
-                        && !request.path("seasons").isArray()) throw new IOException("Cannot verify requested seasons");
-            }
-            boolean existing = rows(media.path("seasons")).stream().anyMatch(s -> s.path("seasonNumber").asInt(-1) == season && s.path("status").asInt() != 1);
-            existing |= rows(media.path("requests")).stream().filter(r -> Set.of(1, 2, 5).contains(r.path("status").asInt()) && !r.path("is4k").asBoolean())
-                    .flatMap(r -> rows(r.path("seasons")).stream()).anyMatch(s -> s.path("seasonNumber").asInt(-1) == season);
-            if (existing) return IntegrationSupport.JSON.createObjectNode().put("submitted", false)
-                    .put("reason", "That season is already available or requested. No duplicate submitted.");
-        } else if (!media.isNull()) throw new IOException("Invalid media status");
-        JsonNode response = call("request", Map.of("mediaType", "tv", "mediaId", selected.required("tmdb_id").intValue(), "seasons", List.of(season), "is4k", false));
+        JsonNode details = showDetails(selected, title, yearNode);
+        String actual = details.path("name").asText();
+        List<Integer> listed = seasonNumbers(details);
+        if (season != null && !listed.contains(season))
+            return JSON.createObjectNode().put("submitted", false).put("reason", "Seerr does not list season " + season
+                    + " for " + actual + ". Listed season numbers: " + listed + ". No request submitted.");
+        List<Integer> requested = unrequestedSeasons(season == null ? listed : List.of(season), details.path("mediaInfo"));
+        if (requested.isEmpty()) {
+            String reason = listed.isEmpty() ? "Seerr lists no regular seasons for this show."
+                    : "The selected seasons are already available or requested.";
+            return JSON.createObjectNode().put("submitted", false).put("reason", reason + " No request submitted.");
+        }
+        JsonNode response = call("request", Map.of("mediaType", "tv", "mediaId", selected.required("tmdb_id").intValue(), "seasons", requested, "is4k", false));
         if (response == null || !response.path("id").isIntegralNumber())
             throw new IOException("Cannot confirm TV request outcome");
-        ObjectNode result = IntegrationSupport.JSON.createObjectNode().put("submitted", true).put("title", actual).put("season", season);
+        List<Integer> submitted = seasonNumbers(response);
+        if (submitted.isEmpty() || !requested.containsAll(submitted)) throw new IOException("Cannot confirm submitted seasons");
+        ObjectNode result = JSON.createObjectNode().put("submitted", true).put("title", actual);
+        result.set("seasons", JSON.valueToTree(submitted));
         result.set("request_id", response.path("id"));
         result.set("request_status", response.path("status"));
         return result;
+    }
+
+    static List<Integer> unrequestedSeasons(List<Integer> selected, JsonNode media) throws IOException {
+        Set<Integer> existing = new HashSet<>();
+        if (media.isObject()) {
+            if (!media.path("seasons").isArray() || !media.path("requests").isArray())
+                throw new IOException("Cannot verify existing season requests");
+            for (JsonNode row : media.path("seasons")) {
+                if (!Set.of(1, 7).contains(row.path("status").asInt())) existing.add(row.path("seasonNumber").asInt(-1));
+            }
+            for (JsonNode request : media.path("requests")) {
+                if (Set.of(1, 2, 5).contains(request.path("status").asInt()) && !request.path("is4k").asBoolean())
+                    existing.addAll(seasonNumbers(request));
+            }
+        } else if (!media.isNull()) throw new IOException("Invalid media status");
+        return selected.stream().filter(number -> !existing.contains(number)).toList();
     }
 
     public static synchronized ObjectNode request(String title, JsonNode yearNode) throws IOException, InterruptedException {

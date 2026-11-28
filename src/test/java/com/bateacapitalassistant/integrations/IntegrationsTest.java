@@ -11,6 +11,26 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class IntegrationsTest {
     @Test
+    void usesSeerrSeasonNumberEvenWhenOnlyOneSeasonIsListed() throws Exception {
+        var details = IntegrationSupport.JSON.readTree("""
+                {"seasons":[{"seasonNumber":2}]}
+                """);
+        assertEquals(java.util.List.of(2), Seerr.seasonNumbers(details));
+    }
+
+    @Test
+    void allSeasonsSkipsAvailableAndRequestedRegularSeasons() throws Exception {
+        var details = IntegrationSupport.JSON.readTree("""
+                {"seasons":[{"seasonNumber":0},{"seasonNumber":2},{"seasonNumber":4},{"seasonNumber":5},{"seasonNumber":7}],
+                 "mediaInfo":{"seasons":[{"seasonNumber":2,"status":5}],"requests":[
+                    {"status":1,"is4k":false,"seasons":[{"seasonNumber":4}]},
+                    {"status":2,"is4k":true,"seasons":[{"seasonNumber":5}]}
+                 ]}}
+                """);
+        assertEquals(java.util.List.of(5, 7), Seerr.unrequestedSeasons(Seerr.seasonNumbers(details), details.path("mediaInfo")));
+    }
+
+    @Test
     void encodesSeerrSearchSpacesAndReservedCharacters() {
         assertEquals("search?query=Cyberpunk%3A%20Edgerunners%202&page=1",
                 Seerr.searchPath("Cyberpunk: Edgerunners 2"));
