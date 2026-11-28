@@ -38,9 +38,14 @@ public final class IntegrationSupport {
     }
 
     public static JsonNode request(String url, Object body, Map<String, String> headers, int seconds) throws IOException, InterruptedException {
+        return request(HTTP, url, body, headers, seconds);
+    }
+
+    static JsonNode request(HttpClient client, String url, Object body, Map<String, String> headers, int seconds)
+            throws IOException, InterruptedException {
         var all = new HashMap<>(headers);
         all.put("Content-Type", "application/json");
-        return JSON.readTree(http(HTTP, url, body == null ? null : JSON.writeValueAsString(body), all, seconds));
+        return JSON.readTree(http(client, url, body == null ? null : JSON.writeValueAsString(body), all, seconds));
     }
 
     public static String limit(String value, int count) {

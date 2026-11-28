@@ -6,14 +6,19 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 
 import java.io.IOException;
 import java.net.URLEncoder;
+import java.net.http.HttpClient;
 import java.nio.charset.StandardCharsets;
 import java.text.Normalizer;
+import java.time.Duration;
 import java.util.*;
 
 import static com.bateacapitalassistant.integrations.IntegrationSupport.*;
 
 public final class Seerr {
     private static final String BASE = "http://192.168.1.152:5055/api/v1/";
+    // Seerr's HTTP endpoint stalls when Java attempts a cleartext HTTP/2 upgrade.
+    private static final HttpClient CLIENT = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1)
+            .connectTimeout(Duration.ofSeconds(10)).build();
     private static final Map<Integer, String> REQUEST_STATUS = Map.of(1, "pending approval", 2, "approved", 3, "declined", 4, "failed", 5, "completed");
     private static final Map<Integer, String> MEDIA_STATUS = Map.of(1, "unknown", 2, "pending", 3, "processing", 4, "partially available", 5, "available", 6, "blocklisted", 7, "deleted");
 
@@ -21,7 +26,7 @@ public final class Seerr {
     }
 
     private static JsonNode call(String path, Object body) throws IOException, InterruptedException {
-        return IntegrationSupport.request(BASE + path, body, Map.of("X-Api-Key", IntegrationSupport.secret("seerr-api-key")), 30);
+        return IntegrationSupport.request(CLIENT, BASE + path, body, Map.of("X-Api-Key", IntegrationSupport.secret("seerr-api-key")), 30);
     }
 
     static String normalize(String value) {
