@@ -19,9 +19,10 @@ class BridgeTest {
     }
 
     @Test
-    void rejectsTvSubmissionBeforeCallingSeerr() throws Exception {
+    void requestsSeasonBeforeSubmittingTvShow() throws Exception {
         var commands = new Commands(() -> fail("Unexpected menu refresh"));
-        assertTrue(commands.run("/seerr", "/seerr request \"Slow Horses\" — tv").contains("films only"));
+        assertEquals("Specify the season: /seerr request \"Show Name\" season 2",
+                commands.run("/seerr", "/seerr request \"Slow Horses\" — tv"));
     }
 
     @Test
