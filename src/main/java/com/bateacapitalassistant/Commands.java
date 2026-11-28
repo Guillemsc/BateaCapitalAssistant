@@ -281,8 +281,9 @@ final class Commands {
             var result = Seerr.seasons(title, yearNode);
             if (result.has("seasons")) {
                 var seasons = result.path("seasons");
+                String blocker = result.has("request_blocker") ? "\n" + result.path("request_blocker").asText() : "";
                 return result.path("title").asText() + "\nSeerr season numbers: "
-                        + (seasons.isEmpty() ? "none listed" : join(seasons, ", "));
+                        + (seasons.isEmpty() ? "none listed" : join(seasons, ", ")) + blocker;
             }
             var shows = rows(result.path("choices")).stream().filter(r -> r.path("type").asText().equals("tv")).toList();
             if (shows.isEmpty()) return "No matching TV shows found in Seerr.";

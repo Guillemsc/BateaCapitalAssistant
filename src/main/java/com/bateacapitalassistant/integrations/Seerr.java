@@ -126,6 +126,8 @@ public final class Seerr {
             JsonNode details = showDetails(matches.getFirst(), title, yearNode);
             result.put("title", details.path("name").asText());
             result.set("seasons", JSON.valueToTree(seasonNumbers(details)));
+            if (missingTvdbMapping(details))
+                result.put("request_blocker", "Seerr has no TVDB ID for this entry, which Sonarr needs to add it.");
         }
         return result;
     }
