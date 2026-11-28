@@ -11,6 +11,13 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class IntegrationsTest {
     @Test
+    void encodesSeerrSearchSpacesAndReservedCharacters() {
+        assertEquals("search?query=Cyberpunk%3A%20Edgerunners%202&page=1",
+                Seerr.searchPath("Cyberpunk: Edgerunners 2"));
+        assertEquals("search?query=A%2BB%20%26%20C%2A&page=1", Seerr.searchPath("A+B & C*"));
+    }
+
+    @Test
     void resolvesContainerNamesFromDockerResponse() throws Exception {
         String id = "a50914636f6d21de440daf36c0dd3ae6c90b393447530c57c9f607f7c8e18621";
         String json = "[{\"Id\":\"" + id + "\",\"Names\":[\"/homeassistant-homeassistant-1\"]}]";

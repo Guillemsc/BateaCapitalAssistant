@@ -32,9 +32,15 @@ public final class Seerr {
         return limit(value(node, field, ""), 4);
     }
 
+    static String searchPath(String query) {
+        // Seerr requires percent-encoded spaces rather than form-encoded plus signs.
+        String encoded = URLEncoder.encode(query, StandardCharsets.UTF_8).replace("+", "%20").replace("*", "%2A");
+        return "search?query=" + encoded + "&page=1";
+    }
+
     public static ObjectNode search(String query) throws IOException, InterruptedException {
         if (query.isBlank() || IntegrationSupport.length(query) > 200) throw new IOException("Invalid search query");
-        JsonNode response = call("search?query=" + URLEncoder.encode(query, StandardCharsets.UTF_8) + "&page=1", null);
+        JsonNode response = call(searchPath(query), null);
         ArrayNode results = IntegrationSupport.JSON.createArrayNode();
         for (JsonNode item : response.path("results")) {
             String type = item.path("mediaType").asText();
