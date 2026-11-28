@@ -223,9 +223,6 @@ public final class Bridge {
         Thread backupWatchdog = new Thread(new BackupWatchdog(Path.of("/state/backup-alerts.json"), allowed, this::send), "backup-watchdog");
         backupWatchdog.setDaemon(true);
         backupWatchdog.start();
-        Thread homeWatchdog = new Thread(new HomeWatchdog(allowed, this::send), "home-watchdog");
-        homeWatchdog.setDaemon(true);
-        homeWatchdog.start();
         try {
             refresh();
         } catch (IOException | RuntimeException e) {

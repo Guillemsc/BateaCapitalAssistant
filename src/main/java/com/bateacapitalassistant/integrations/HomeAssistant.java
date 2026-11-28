@@ -99,58 +99,6 @@ public final class HomeAssistant {
         }
     }
 
-    public record DeviceAvailability(String name, boolean unavailable) {}
-
-    public static final class AvailabilityMonitor {
-        private static final long REGISTRY_REFRESH_NANOS = Duration.ofMinutes(15).toNanos();
-        private DeviceIndex index;
-        private long refreshedAt;
-
-        public Map<String, DeviceAvailability> sample() throws IOException, InterruptedException {
-            String token = secret("homeassistant-token");
-            if (index == null || System.nanoTime() - refreshedAt >= REGISTRY_REFRESH_NANOS) {
-                List<JsonNode> registry = registries(token, "device", "entity");
-                index = deviceIndex(registry.get(0), registry.get(1));
-                refreshedAt = System.nanoTime();
-            }
-            return deviceAvailability(index, states(token));
-        }
-    }
-
-    private record DeviceIndex(Map<String, String> names, Map<String, String> owners) {}
-
-    static Map<String, DeviceAvailability> deviceAvailability(JsonNode devices, JsonNode entities, JsonNode states) {
-        return deviceAvailability(deviceIndex(devices, entities), states);
-    }
-
-    private static DeviceIndex deviceIndex(JsonNode devices, JsonNode entities) {
-        Map<String, String> names = new HashMap<>();
-        for (JsonNode device : devices) {
-            String id = device.path("id").asText();
-            if (!id.isBlank()) names.put(id, first(value(device, "name_by_user", ""), value(device, "name", ""), id));
-        }
-        Map<String, String> owners = new HashMap<>();
-        for (JsonNode entity : entities) {
-            String id = entity.path("device_id").asText();
-            if (names.containsKey(id) && !entity.hasNonNull("disabled_by"))
-                owners.put(entity.path("entity_id").asText(), id);
-        }
-        return new DeviceIndex(names, owners);
-    }
-
-    private static Map<String, DeviceAvailability> deviceAvailability(DeviceIndex index, JsonNode states) {
-        Map<String, Boolean> unavailable = new HashMap<>();
-        for (JsonNode entity : states) {
-            String owner = index.owners().get(entity.path("entity_id").asText());
-            String state = entity.path("state").asText();
-            if (owner == null || state.isBlank() || state.equals("unknown")) continue;
-            unavailable.merge(owner, state.equals("unavailable"), (a, b) -> a && b);
-        }
-        Map<String, DeviceAvailability> result = new HashMap<>();
-        unavailable.forEach((id, offline) -> result.put(id, new DeviceAvailability(index.names().get(id), offline)));
-        return result;
-    }
-
     private static JsonNode states(String token) throws IOException, InterruptedException {
         JsonNode states = request(BASE + "/api/states", null, Map.of("Authorization", "Bearer " + token), 20);
         if (states == null || !states.isArray()) throw new IOException("Invalid Home Assistant states");

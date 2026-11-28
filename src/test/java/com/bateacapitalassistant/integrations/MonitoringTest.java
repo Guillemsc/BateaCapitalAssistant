@@ -8,26 +8,6 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class MonitoringTest {
     @Test
-    void anOfflineEntityDoesNotMarkTheWholeDeviceUnavailable() throws Exception {
-        var json = IntegrationSupport.JSON;
-        var devices = json.readTree("[{\"id\":\"light\",\"name_by_user\":\"Hall\"}]");
-        var entities = json.readTree("""
-                [{"device_id":"light","entity_id":"light.hall"},
-                 {"device_id":"light","entity_id":"sensor.hall"},
-                 {"device_id":"light","entity_id":"sensor.disabled","disabled_by":"user"}]
-                """);
-        var states = json.readTree("""
-                [{"entity_id":"light.hall","state":"off"},
-                 {"entity_id":"sensor.hall","state":"unavailable"},
-                 {"entity_id":"sensor.disabled","state":"ok"}]
-                """);
-        assertFalse(HomeAssistant.deviceAvailability(devices, entities, states).get("light").unavailable());
-        ((com.fasterxml.jackson.databind.node.ObjectNode) states.get(0)).put("state", "unavailable");
-        assertEquals(new HomeAssistant.DeviceAvailability("Hall", true),
-                HomeAssistant.deviceAvailability(devices, entities, states).get("light"));
-    }
-
-    @Test
     void distinguishesBackupFailureUnknownAndStaleData() throws Exception {
         Instant now = Instant.parse("2026-11-27T12:00:00Z");
         var failure = Backups.parse(IntegrationSupport.JSON.readTree("""
