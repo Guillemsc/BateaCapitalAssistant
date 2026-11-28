@@ -3,6 +3,7 @@ package com.bateacapitalassistant;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.io.BufferedReader;
+import java.io.IOException;
 import java.io.InputStreamReader;
 import java.util.List;
 import java.util.Map;
@@ -74,12 +75,39 @@ public final class BotMcp {
                 } else if (!params.path("name").asText().equals("bot_command")) result = "Unknown tool.";
                 else if (command.equals("/help")) result = Commands.HELP;
                 else if (command.equals("/refresh") || !Commands.SUPPORTED.contains(command)) result = "Unsupported command. Use /help.";
-                else result = COMMANDS.run(command, text);
+                else {
+                    try {
+                        result = COMMANDS.run(command, text);
+                    } catch (IOException | RuntimeException e) {
+                        String message;
+                        if (command.equals("/seerr")) {
+                            message = Commands.seerrFailure(e, text.matches("(?is)^\\S+\\s+request(?:\\s.*)?$"));
+                        } else {
+                            String detail = commandFailureDetail(e);
+                            System.err.println("MCP command " + command + " failed: " + detail);
+                            message = "The bot could not run " + command + " (" + detail + ").";
+                        }
+                        response.set("result", Bridge.JSON.valueToTree(Map.of("isError", true,
+                                "content", List.of(Map.of("type", "text", "text", message)))));
+                        break;
+                    }
+                }
                 response.set("result", Bridge.JSON.valueToTree(Map.of("content", List.of(Map.of("type", "text", "text", result)))));
             }
             default -> response.set("error", Bridge.JSON.valueToTree(Map.of("code", -32601, "message", "Method not found")));
         }
         return response;
+    }
+
+    static String commandFailureDetail(Exception error) {
+        String message = error.getMessage();
+        if (error instanceof IOException && message != null && message.matches("HTTP request failed: [1-5][0-9]{2}"))
+            return "upstream HTTP " + message.substring(message.length() - 3);
+        if (error instanceof java.nio.file.NoSuchFileException) return "required file missing";
+        if (error instanceof java.nio.file.AccessDeniedException) return "required file not readable";
+        if (error instanceof java.net.http.HttpTimeoutException) return "upstream timeout";
+        if (error instanceof java.net.ConnectException) return "upstream connection failed";
+        return error.getClass().getSimpleName();
     }
 
     static void startHttp() throws java.io.IOException {

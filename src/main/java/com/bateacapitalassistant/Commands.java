@@ -309,4 +309,12 @@ final class Commands {
         }
         return reason(result, "No new request submitted.");
     }
+
+    static String seerrFailure(Exception error, boolean submission) {
+        String detail = BotMcp.commandFailureDetail(error);
+        System.err.println("Seerr command failed: " + detail);
+        return submission
+                ? "Could not confirm the Seerr request (" + detail + "). Check Seerr before retrying."
+                : "Could not read from Seerr (" + detail + ").";
+    }
 }

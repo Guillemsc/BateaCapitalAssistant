@@ -148,8 +148,12 @@ public final class Bridge {
             try {
                 result = commands.run(command, input);
             } catch (IOException | RuntimeException e) {
+                if (command.equals("/seerr")) {
+                    send(id, Commands.seerrFailure(e, words.length > 1 && words[1].equalsIgnoreCase("request")));
+                    return;
+                }
                 System.err.println("Direct status request failed");
-                boolean submission = Set.of("/seerr", "/music").contains(command)
+                boolean submission = command.equals("/music")
                         && words.length > 1 && words[1].equalsIgnoreCase("request");
                 send(id, submission
                         ? "Could not confirm the request outcome. Check /seerr or /music before retrying to avoid duplicates."
