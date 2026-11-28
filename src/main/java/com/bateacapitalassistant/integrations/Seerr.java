@@ -159,6 +159,9 @@ public final class Seerr {
                     : "The selected seasons are already available or requested.";
             return JSON.createObjectNode().put("submitted", false).put("reason", reason + " No request submitted.");
         }
+        if (missingTvdbMapping(details))
+            return JSON.createObjectNode().put("submitted", false).put("reason", actual
+                    + " has no TVDB ID in Seerr. Sonarr needs that ID to add this catalog entry. No request submitted.");
         JsonNode response = call("request", Map.of("mediaType", "tv", "mediaId", selected.required("tmdb_id").intValue(), "seasons", requested, "is4k", false));
         if (response == null || !response.path("id").isIntegralNumber() || response.path("id").asLong() <= 0) {
             String message = "Seerr did not return a request ID. The submission is unconfirmed.";
@@ -177,6 +180,12 @@ public final class Seerr {
         result.set("request_id", response.path("id"));
         result.set("request_status", response.path("status"));
         return result;
+    }
+
+    static boolean missingTvdbMapping(JsonNode details) {
+        JsonNode tvdbId = details.path("externalIds").path("tvdbId");
+        return !tvdbId.isMissingNode() && tvdbId.asLong() <= 0
+                && details.path("mediaInfo").path("tvdbId").asLong() <= 0;
     }
 
     static List<Integer> unrequestedSeasons(List<Integer> selected, JsonNode media) throws IOException {

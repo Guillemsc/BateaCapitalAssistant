@@ -11,6 +11,16 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class IntegrationsTest {
     @Test
+    void detectsMissingTvdbMappingButAcceptsAnExistingMediaId() throws Exception {
+        var details = IntegrationSupport.JSON.readTree("""
+                {"externalIds":{"tvdbId":null},"mediaInfo":null}
+                """);
+        assertTrue(Seerr.missingTvdbMapping(details));
+        ((com.fasterxml.jackson.databind.node.ObjectNode) details).putObject("mediaInfo").put("tvdbId", 123);
+        assertFalse(Seerr.missingTvdbMapping(details));
+    }
+
+    @Test
     void usesSeerrSeasonNumberEvenWhenOnlyOneSeasonIsListed() throws Exception {
         var details = IntegrationSupport.JSON.readTree("""
                 {"seasons":[{"seasonNumber":2}]}
