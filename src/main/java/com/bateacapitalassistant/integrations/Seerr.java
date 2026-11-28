@@ -84,6 +84,52 @@ public final class Seerr {
                 .filter(r -> yearNode == null || yearNode.isNull() || year(r, "date").equals(yearNode.asText())).toList();
     }
 
+    static List<JsonNode> matchingShows(ArrayNode choices, String title, JsonNode yearNode) {
+        return rows(choices).stream().filter(r -> r.path("type").asText().equals("tv"))
+                .filter(r -> normalize(r.path("title").asText()).equals(normalize(title)))
+                .filter(r -> yearNode == null || yearNode.isNull() || year(r, "date").equals(yearNode.asText())).toList();
+    }
+
+    public static synchronized ObjectNode requestSeason(String title, JsonNode yearNode, int season) throws IOException, InterruptedException {
+        ArrayNode choices = (ArrayNode) search(title).path("results");
+        List<JsonNode> matches = matchingShows(choices, title, yearNode);
+        if (matches.size() != 1) {
+            ObjectNode result = IntegrationSupport.JSON.createObjectNode().put("submitted", false).put("needs_clarification", true);
+            result.set("choices", choices);
+            return result;
+        }
+        JsonNode selected = matches.getFirst();
+        JsonNode details = call("tv/" + selected.required("tmdb_id").asText(), null);
+        String actual = value(details, "name", "");
+        if (!normalize(actual).equals(normalize(title)) || (yearNode != null && !yearNode.isNull()
+                && !limit(value(details, "firstAirDate", ""), 4).equals(yearNode.asText())))
+            throw new IOException("Title or year changed; search again");
+        if (!details.path("seasons").isArray() || rows(details.path("seasons")).stream()
+                .noneMatch(s -> s.path("seasonNumber").isIntegralNumber() && s.path("seasonNumber").asInt() == season))
+            return IntegrationSupport.JSON.createObjectNode().put("submitted", false).put("reason", "That season was not found in Seerr. No request submitted.");
+        JsonNode media = details.path("mediaInfo");
+        if (media.isObject()) {
+            if (!media.path("seasons").isArray() || !media.path("requests").isArray())
+                throw new IOException("Cannot verify existing season requests");
+            for (JsonNode request : media.path("requests")) {
+                if (Set.of(1, 2, 5).contains(request.path("status").asInt()) && !request.path("is4k").asBoolean()
+                        && !request.path("seasons").isArray()) throw new IOException("Cannot verify requested seasons");
+            }
+            boolean existing = rows(media.path("seasons")).stream().anyMatch(s -> s.path("seasonNumber").asInt(-1) == season && s.path("status").asInt() != 1);
+            existing |= rows(media.path("requests")).stream().filter(r -> Set.of(1, 2, 5).contains(r.path("status").asInt()) && !r.path("is4k").asBoolean())
+                    .flatMap(r -> rows(r.path("seasons")).stream()).anyMatch(s -> s.path("seasonNumber").asInt(-1) == season);
+            if (existing) return IntegrationSupport.JSON.createObjectNode().put("submitted", false)
+                    .put("reason", "That season is already available or requested. No duplicate submitted.");
+        } else if (!media.isNull()) throw new IOException("Invalid media status");
+        JsonNode response = call("request", Map.of("mediaType", "tv", "mediaId", selected.required("tmdb_id").intValue(), "seasons", List.of(season), "is4k", false));
+        if (response == null || !response.path("id").isIntegralNumber())
+            throw new IOException("Cannot confirm TV request outcome");
+        ObjectNode result = IntegrationSupport.JSON.createObjectNode().put("submitted", true).put("title", actual).put("season", season);
+        result.set("request_id", response.path("id"));
+        result.set("request_status", response.path("status"));
+        return result;
+    }
+
     public static synchronized ObjectNode request(String title, JsonNode yearNode) throws IOException, InterruptedException {
         ArrayNode choices = (ArrayNode) search(title).path("results");
         List<JsonNode> matches = matchingFilms(choices, title, yearNode);

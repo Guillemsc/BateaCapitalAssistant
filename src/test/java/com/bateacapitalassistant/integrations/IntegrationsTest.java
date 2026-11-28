@@ -92,6 +92,20 @@ class IntegrationsTest {
     }
 
     @Test
+    void showMatchingRequiresExactTitleTypeAndOptionalYear() throws Exception {
+        var choices = (com.fasterxml.jackson.databind.node.ArrayNode) IntegrationSupport.JSON.readTree("""
+                [{"title":"Example","type":"tv","date":"2022-01-01"},
+                 {"title":"Example","type":"tv","date":"2024-01-01"},
+                 {"title":"Example","type":"movie","date":"2022-01-01"},
+                 {"title":"Example 2","type":"tv","date":""}]
+                """);
+        assertEquals(2, Seerr.matchingShows(choices, "example", null).size());
+        assertEquals(1, Seerr.matchingShows(choices, "Example", IntegrationSupport.JSON.valueToTree(2022)).size());
+        assertEquals(1, Seerr.matchingShows(choices, "Example 2", null).size());
+        assertTrue(Seerr.matchingShows(choices, "Example 2", IntegrationSupport.JSON.valueToTree(2022)).isEmpty());
+    }
+
+    @Test
     void songMatchingRequiresExactTitleAndArtist() throws Exception {
         var songs = (com.fasterxml.jackson.databind.node.ArrayNode) IntegrationSupport.JSON.readTree("""
                 [{"name":"Song","artists":["Artist"]},

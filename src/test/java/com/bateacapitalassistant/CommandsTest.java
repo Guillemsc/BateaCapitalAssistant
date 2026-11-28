@@ -61,6 +61,12 @@ class CommandsTest {
     }
 
     @Test
+    void rejectsInvalidTvSeasonBeforeContactingServices() throws Exception {
+        assertEquals(Commands.help("/seerr"), commands.run("/seerr", "/seerr request Example season 0"));
+        assertEquals(Commands.help("/seerr"), commands.run("/seerr", "/seerr request Example season banana"));
+    }
+
+    @Test
     void canonicalizesAliasesAndKeepsRefreshActionsReadOnly() {
         assertEquals("/seerr", Commands.canonical("/Seer@MyBot"));
         assertEquals("/shows", Commands.canonical("/Sonarr"));

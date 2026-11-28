@@ -40,8 +40,9 @@ final class Commands {
             /seerr
             /seerr search "Film Name"
             /seerr request "Film Name" 2016
+            /seerr request "Show Name" season 2
 
-            Year is optional. Requests submit immediately only if the title resolves uniquely; ambiguous titles return choices. Film requests only; manage show requests and seasons in Seerr.""";
+            Year is optional. TV requests require a season number. Requests submit only if the title resolves uniquely; ambiguous titles return choices.""";
 
     static String canonical(String command) {
         String name = command.split("@", 2)[0].toLowerCase(Locale.ROOT);
@@ -244,13 +245,16 @@ final class Commands {
         var words = new ArrayList<>(parts.subList(2, parts.size()));
         boolean request = action.equals("request");
         Integer year = null;
+        Integer season = null;
+        if (request && words.size() >= 3 && words.get(words.size() - 2).equalsIgnoreCase("season")) {
+            String number = words.getLast();
+            if (!number.matches("[1-9][0-9]{0,2}")) return SEERR_HELP;
+            season = Integer.valueOf(number);
+            words.subList(words.size() - 2, words.size()).clear();
+        }
         if (request && words.size() >= 2 && Set.of("-", "—").contains(words.get(words.size() - 2))) {
             String type = words.getLast().toLowerCase(Locale.ROOT);
-            if (type.equals("tv")) return """
-                    That is a TV show. /seerr request currently submits films only.
-                    For an existing show, search missing episodes with:
-                    /shows search "Slow Horses" season 6
-                    This can grab downloads. Remove/blocklist suspicious releases first.""";
+            if (type.equals("tv")) return "Specify the season: /seerr request \"Show Name\" season 2";
             if (type.equals("movie")) words.subList(words.size() - 2, words.size()).clear();
         }
         if (request && words.size() > 1 && words.getLast().matches("\\d{4}|\\(\\d{4}\\)"))
@@ -272,18 +276,23 @@ final class Commands {
             lines.add("Seerr matches");
             for (var row : results) lines.add(filmLabel(row) + " — " + value(row, "type", "unknown"));
             lines.add("\nFilms: /seerr request \"Exact Title\" year\n"
-                    + "TV requests: use Seerr. Existing TV season search: /shows search \"Show Title\" season 6 (can grab downloads).");
+                    + "TV: /seerr request \"Exact Title\" season 2");
             return String.join("\n", lines);
         }
-        var result = Seerr.request(title, year == null ? null : Bridge.JSON.valueToTree(year));
+        var result = season == null ? Seerr.request(title, year == null ? null : Bridge.JSON.valueToTree(year))
+                : Seerr.requestSeason(title, year == null ? null : Bridge.JSON.valueToTree(year), season);
         if (result.path("needs_clarification").asBoolean()) {
             var choices = rows(result.path("choices"));
+            if (season != null) {
+                lines.add("No request submitted. Choose an exact TV show title and, if needed, its first-air year:");
+                choices.stream().filter(r -> r.path("type").asText().equals("tv")).forEach(row -> lines.add(filmLabel(row)));
+                lines.add("/seerr request \"Exact Show Title\" year season " + season);
+                return String.join("\n", lines);
+            }
             var films = choices.stream().filter(r -> r.path("type").asText().equals("movie")).toList();
             if (films.isEmpty()) {
                 if (choices.stream().anyMatch(r -> r.path("type").asText().equals("tv")))
-                    return "This matches a TV show, not a film. No request submitted.\n"
-                            + "To search again for an existing monitored season, use:\n/shows search \"" + title
-                            + "\" season 6\nReplace 6 with the season you want. This can grab downloads; blocklist suspicious releases first.";
+                    return "This matches a TV show. No request submitted. Specify its season with:\n/seerr request \"" + title + "\" season 2";
                 return "No request submitted: no matching films were returned.\nTry /seerr search \"" + title
                         + "\"\nThen /seerr request \"Exact Title\" year";
             }
@@ -295,7 +304,7 @@ final class Commands {
         if (result.path("submitted").asBoolean()) {
             String status = Map.of(1, "pending approval", 2, "approved", 3, "declined", 4, "failed", 5, "completed")
                     .getOrDefault(result.path("request_status").asInt(), "accepted");
-            return "Seerr request: " + value(result, "title", title) + "\nStatus: " + status
+            return "Seerr request: " + value(result, "title", title) + (season == null ? "" : " season " + season) + "\nStatus: " + status
                     + "\nRequest ID: " + value(result, "request_id", "None") + "\nSubmission does not mean the download is complete.";
         }
         return reason(result, "No new request submitted.");
