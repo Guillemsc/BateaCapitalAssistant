@@ -16,8 +16,12 @@ final class Commands {
             Commands
 
             /shows — episode downloads and import issues
-            /shows search "Show Title" season 6 — search and grab missing episodes
+            /shows search-all — search all missing episodes
+            /shows search "Show Title" all seasons — search for missing episodes
+            /shows search "Show Title" season 6 — search a season
             /films — film downloads and import issues
+            /films search-all — search all missing films
+            /films search "Film Title" 2020 — search for a missing film
             /qbittorrent — torrent states and speeds
             /refresh — update Telegram command menu
             /nas
@@ -73,13 +77,16 @@ final class Commands {
             case "/shows" -> """
                     Show commands
                     /shows
+                    /shows search-all
                     /shows search "Show Title" season 6
+                    /shows search "Show Title" all seasons
 
                     Searches can automatically grab releases for aired, monitored missing episodes.
                     """.strip();
+            case "/films" -> "/films\n/films search-all\n/films search \"Film Title\" [year] — search for a missing monitored film";
             case "/home" -> "/home [Area or device name]";
             case "/disk" -> "/disk — disk rates and busiest readable processes";
-            case "/films", "/qbittorrent", "/nas", "/transcoding", "/space", "/backups", "/services", "/queue" -> name;
+            case "/qbittorrent", "/nas", "/transcoding", "/space", "/backups", "/services", "/queue" -> name;
             case "/refresh" -> "/refresh — update the Telegram command menu";
             default -> HELP;
         };
@@ -157,8 +164,8 @@ final class Commands {
                 yield "Telegram command menu refreshed.\n\n" + HELP;
             }
             case "/shows" -> status ? MediaServices.queue(true)
-                    : MediaServices.searchSeason(parts);
-            case "/films" -> status ? MediaServices.queue(false) : help(command);
+                    : action.equals("search-all") && parts.size() == 2 ? MediaServices.searchAll(true) : MediaServices.searchSeason(parts);
+            case "/films" -> status ? MediaServices.queue(false) : action.equals("search-all") && parts.size() == 2 ? MediaServices.searchAll(false) : MediaServices.searchFilm(parts);
             case "/qbittorrent" -> status ? MediaServices.torrents() : help(command);
             case "/transcoding" -> status ? Status.transcoding() : help(command);
             case "/nas" -> status ? Status.nas() : help(command);

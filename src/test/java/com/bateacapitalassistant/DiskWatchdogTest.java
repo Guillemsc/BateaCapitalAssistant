@@ -14,7 +14,7 @@ class DiskWatchdogTest {
     @Test
     void processSamplingStartsOnlyAfterSustainedHighActivity() {
         var incident = new DiskWatchdog.Incident();
-        for (int i = 0; i < 3; i++) {
+        for (int i = 0; i < 15; i++) {
             incident.observe(90, 10);
             assertFalse(incident.needsProcessSample());
         }
@@ -27,7 +27,7 @@ class DiskWatchdogTest {
     @Test
     void requiresSustainedHighAndLowActivityWithoutRepeating() {
         var incident = new DiskWatchdog.Incident();
-        for (int i = 0; i < 5; i++) assertNull(incident.observe(81, 10));
+        for (int i = 0; i < 17; i++) assertNull(incident.observe(81, 10));
         assertEquals("alert", incident.observe(81, 10));
         assertNull(incident.observe(99, 10));
         for (int i = 0; i < 5; i++) assertNull(incident.observe(59, 10));
@@ -40,11 +40,11 @@ class DiskWatchdogTest {
     @Test
     void interruptedAndMissingSamplesCannotTriggerFalseAlerts() {
         var incident = new DiskWatchdog.Incident();
-        for (int i = 0; i < 5; i++) assertNull(incident.observe(95, 10));
+        for (int i = 0; i < 17; i++) assertNull(incident.observe(95, 10));
         assertNull(incident.observe(95, 30));
         assertNull(incident.observe(95, 10));
         assertNull(incident.observe(80, 10));
-        for (int i = 0; i < 5; i++) assertNull(incident.observe(95, 10));
+        for (int i = 0; i < 17; i++) assertNull(incident.observe(95, 10));
         assertEquals("alert", incident.observe(95, 10));
     }
 

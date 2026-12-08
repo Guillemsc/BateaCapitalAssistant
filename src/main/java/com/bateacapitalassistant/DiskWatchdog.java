@@ -15,8 +15,9 @@ final class DiskWatchdog implements Runnable {
     private static final Duration INTERVAL = Duration.ofSeconds(10);
     private static final double ALERT_THRESHOLD = 80;
     private static final double RECOVERY_THRESHOLD = 60;
-    private static final double REQUIRED_SECONDS = 60;
-    private static final double PROCESS_SAMPLE_AFTER_SECONDS = 40;
+    private static final double ALERT_REQUIRED_SECONDS = 180;
+    private static final double RECOVERY_REQUIRED_SECONDS = 60;
+    private static final double PROCESS_SAMPLE_AFTER_SECONDS = 160;
     private static final double MAX_SAMPLE_GAP = 25;
     private static final Path PROC = Path.of("/host-proc");
 
@@ -47,14 +48,14 @@ final class DiskWatchdog implements Runnable {
             }
             if (!active) {
                 highSeconds = busy > ALERT_THRESHOLD ? highSeconds + seconds : 0;
-                if (highSeconds >= REQUIRED_SECONDS) {
+                if (highSeconds >= ALERT_REQUIRED_SECONDS) {
                     active = true;
                     highSeconds = 0;
                     return "alert";
                 }
             } else {
                 lowSeconds = busy < RECOVERY_THRESHOLD ? lowSeconds + seconds : 0;
-                if (lowSeconds >= REQUIRED_SECONDS) {
+                if (lowSeconds >= RECOVERY_REQUIRED_SECONDS) {
                     active = false;
                     lowSeconds = 0;
                     return "recovery";
@@ -194,7 +195,7 @@ final class DiskWatchdog implements Runnable {
                         String details = String.join("\n", processes)
                                 + "\nProcess rates cover all disks and do not prove which disk a process used.";
                         for (String device : alerted)
-                            enqueue(String.format(Locale.ROOT, "⚠️ Disk activity high\n%s has been over 80%% busy for one minute.\nCurrent activity: %.1f%% busy\n%s",
+                            enqueue(String.format(Locale.ROOT, "⚠️ Disk activity high\n%s has been over 80%% busy for three minutes.\nCurrent activity: %.1f%% busy\n%s",
                                     device, usage.get(device), details));
                     }
                     if (incidents.values().stream().noneMatch(Incident::needsProcessSample)) {
