@@ -165,7 +165,12 @@ final class Commands {
             }
             case "/shows" -> status ? MediaServices.queue(true)
                     : action.equals("search-all") && parts.size() == 2 ? MediaServices.searchAll(true) : MediaServices.searchSeason(parts);
-            case "/films" -> status ? MediaServices.queue(false) : action.equals("search-all") && parts.size() == 2 ? MediaServices.searchAll(false) : MediaServices.searchFilm(parts);
+            case "/films" -> {
+                if (status) yield MediaServices.queue(false);
+                if (action.equals("search-all") && parts.size() == 2) yield MediaServices.searchAll(false);
+                if (action.equals("search")) yield MediaServices.searchFilm(parts);
+                yield help(command);
+            }
             case "/qbittorrent" -> status ? MediaServices.torrents() : help(command);
             case "/transcoding" -> status ? Status.transcoding() : help(command);
             case "/nas" -> status ? Status.nas() : help(command);
