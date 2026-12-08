@@ -24,7 +24,7 @@ class MediaServicesTest {
             return IntegrationSupport.JSON.readTree("{}");
         };
         assertTrue(MediaServices.searchShows(List.of("/shows", "search", "Example", "all", "seasons"), client).contains("2 missing episodes"));
-        assertEquals(Map.of("name", "EpisodeSearch", "episodeIds", new LinkedHashSet<>(List.of(11L, 12L)), submitted.getFirst());
+        assertEquals(Map.of("name", "EpisodeSearch", "episodeIds", new LinkedHashSet<>(List.of(11L, 12L))), submitted.getFirst());
     }
 
     @Test
